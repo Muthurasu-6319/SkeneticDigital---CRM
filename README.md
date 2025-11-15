@@ -1,64 +1,116 @@
-# Advanced CRM Dashboard - Setup Instructions
+# Advanced CRM Dashboard
 
-This document provides the necessary steps to set up the Supabase backend for the Advanced CRM Dashboard application.
+![React](https://img.shields.io/badge/React-18.3-%2361DAFB?logo=react)
+![Vite](https://img.shields.io/badge/Vite-6.2-%23646CFF?logo=vite)
+![Supabase](https://img.shields.io/badge/Supabase-2.43-%233ECF8E?logo=supabase)
+![TypeScript](https://img.shields.io/badge/TypeScript-5.8-%233178C6?logo=typescript)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-3-%2306B6D4?logo=tailwindcss)
+![License](https://img.shields.io/badge/License-MIT-yellow.svg)
 
-## 1. Supabase Project Setup
+A comprehensive, full-stack CRM dashboard built with React, Vite, Supabase, and Tailwind CSS. This application is designed to be a powerful internal tool for managing clients, projects, tasks, finances, and team collaboration in real-time.
 
-If you haven't already, create a new project on [Supabase](https://supabase.com/).
+![Dashboard Screenshot](./[YOUR_SCREENSHOT_HERE.png])
 
-Navigate to your project's dashboard. You will need your Project URL and `anon` key to configure the frontend application in `supabaseClient.ts`.
+## ✨ Features
 
-## 2. Run the Database Setup SQL
+This CRM comes packed with a wide range of features to cover all aspects of your business operations:
 
-The application requires three tables: `profiles`, `tasks`, and `messages`. The `supabase_setup.sql` file included in this project contains all the necessary SQL commands to create these tables, enable Row Level Security (RLS), and set up a trigger to automatically create a profile for new users.
+#### **Core Modules**
+- **📊 Dashboard:** An overview of key stats like new leads, active projects, and due tasks.
+- **🗂️ Project Management:** Create, track, and assign users to projects with status updates.
+- **✅ Task Management:** A detailed task board with features like multiple assignees, priority, status, filters, and bulk actions.
+- **🚀 Lead Management:** Manage potential clients, with notes and requirements tracking. Includes CSV import/export functionality.
+- **📦 Product Management:** Track internal products or services with collaborators, tags, and status.
+- **📂 File Manager:** A complete file management system with folder creation, drag-and-drop uploads, and image linking.
 
-1.  Navigate to the **SQL Editor** in your Supabase project dashboard.
-2.  Click on **New query**.
-3.  Open the `supabase_setup.sql` file from the project, and copy its entire content.
-4.  Paste the content into the SQL Editor.
-5.  Click **Run**.
+#### **Financial Tools**
+- **🧾 Invoicing:** Create, edit, duplicate, and generate professional PDF invoices.
+- **📑 Quotes:** Manage and track client quotations.
+- **💰 Accounting:** Track company income, expenses, and salaries with monthly summaries.
 
-This script will fully prepare your database schema and enable realtime functionality for the Tasks and Team Chat pages.
+#### **HR & Team Collaboration**
+- **👥 User Management:** Create and manage users with three distinct roles: Admin, Staff, and Client.
+- **🔐 Role-Based Access Control (RBAC):** Fine-grained permission system for Staff, controlling view/create/edit/delete access for each module.
+- **🕒 Attendance Tracking:** Real-time check-in, pause, resume, and check-out system for staff. Admins can view detailed logs for all employees.
+- **📅 Leave Management:** A complete leave request and approval system with notifications.
+- **📝 Daily Reports:** Staff can submit daily work reports, which admins can review.
+- **💬 Real-time Team Chat:** A dedicated chat page with online user presence and typing indicators.
+- **🗓️ Calendar & Meetings:** Schedule events and meetings, and assign them to team members.
 
-## 3. Deploy the Edge Function for User Creation
+#### **Communication & Settings**
+- **📫 Mailbox:** Send emails to users directly from the application using an Edge Function.
+- **⚙️ Settings:** Configure company details, logo, invoice settings, and terms & conditions.
 
-For security reasons, creating new users with full permissions is handled by a Supabase Edge Function, which can run with admin privileges on the server side.
+## 🚀 Tech Stack
 
-1.  **Install the Supabase CLI** if you haven't already. Follow the instructions [here](https://supabase.com/docs/guides/cli/getting-started).
+- **Frontend:** React 18, Vite, TypeScript, Tailwind CSS
+- **Backend:** Supabase (Auth, Postgres DB with RLS, Storage, Edge Functions)
+- **UI & Charting:** FullCalendar, Recharts, React Select
+- **Utilities:** `html2canvas`, `jspdf` for PDF generation, `papaparse` for CSV handling.
 
-2.  **Link your local project to your Supabase project:**
+## 🏁 Getting Started
+
+To get a local copy up and running, follow these simple steps.
+
+### Prerequisites
+
+- Node.js (v18 or higher)
+- `npm` or `yarn`
+
+### Installation & Setup
+
+1.  **Clone the repository:**
     ```bash
-    supabase login
-    supabase link --project-ref <your-project-id>
+    git clone https://github.com/your-username/your-repo-name.git
+    cd your-repo-name
     ```
 
-3.  **Create the Edge Function:**
-    Create a new Edge Function named `create-user`.
+2.  **Install dependencies:**
     ```bash
-    supabase functions new create-user
-    ```
-    This will create a new folder `supabase/functions/create-user/`.
-
-4.  **Replace the content:**
-    Copy the code from the provided `create_user_edge_function.ts` file and use it to replace the content of `supabase/functions/create-user/index.ts`.
-
-5.  **Set Environment Variables for the Function:**
-    The function needs access to your project's URL and `service_role` key to act as an admin. Set these as secrets for your function. **DO NOT** hardcode them in your function code.
-    ```bash
-    supabase secrets set SUPABASE_URL=<your-project-url>
-    supabase secrets set SUPABASE_SERVICE_ROLE_KEY=<your-project-service-role-key>
-    ```
-    You can find these keys in your Supabase project's **Settings > API** page.
-
-6.  **Deploy the function:**
-    ```bash
-    supabase functions deploy
-    ```
-    Or deploy a specific function:
-    ```bash
-    supabase functions deploy create-user
+    npm install
     ```
 
-## 4. Run the Application
+3.  **Set up Supabase Backend:**
+    This project requires a Supabase backend. Follow the detailed instructions in the [Backend Setup](#-supabase-backend-setup) section below.
 
-Once the database and the edge function are set up, you can run the frontend application. It should now be able to fetch data and create new users correctly.
+4.  **Create your environment file:**
+    Duplicate the example environment file and fill in your Supabase credentials.
+    ```bash
+    cp .env.example .env
+    ```
+    Now, open the `.env` file and add your Supabase URL and Anon Key. You can find these in your Supabase project's **Settings > API** page.
+    ```env
+    VITE_SUPABASE_URL="YOUR_SUPABASE_URL"
+    VITE_SUPABASE_ANON_KEY="YOUR_SUPABASE_ANON_KEY"
+    VITE_SUPABASE_SERVICE_ROLE_KEY="YOUR_SUPABASE_SERVICE_ROLE_KEY" # Needed for User Management
+    ```
+
+5.  **Run the development server:**
+    ```bash
+    npm run dev
+    ```
+    The application will be available at `http://localhost:5173` (or another port if 5173 is in use).
+
+## ☁️ Supabase Backend Setup
+
+Follow these steps carefully to prepare your Supabase backend.
+
+1.  **Create a Supabase Project:**
+    - Go to [supabase.com](https://supabase.com/) and create a new project.
+    - Save your **Project URL**, **`anon` key**, and **`service_role` key**.
+
+2.  **Run the Database SQL Script:**
+    - In your Supabase project dashboard, navigate to the **SQL Editor**.
+    - Create a new query.
+    - Copy the entire content of the `supabase_setup.sql` file from this repository and paste it into the editor.
+    - Click **Run**. This will create all necessary tables, functions, and policies.
+
+3.  **Deploy the Edge Functions:**
+    - This project uses Edge Functions for sending emails (`send-email`) and creating users securely.
+    - You need to install the Supabase CLI: `npm install supabase --save-dev`
+    - Link your local project: `npx supabase login` followed by `npx supabase link --project-ref <your-project-id>`
+    - Deploy the functions (assuming they are in the `supabase/functions` directory): `npx supabase functions deploy`
+
+## 📄 License
+
+This project is licensed under the MIT License - see the `LICENSE` file for details.

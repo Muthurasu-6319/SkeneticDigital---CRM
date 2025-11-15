@@ -1,12 +1,13 @@
 // src/pages/ProjectDetailPage.tsx
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { useParams, Link } from 'react-router-dom';
+// useParams and Link ah remove pannitom, because namma ippo props use panrom
+// import { useParams, Link } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
 import { Project, User } from '../types';
 
 interface ProjectDetail extends Project {
-    client: User | null;
+    client_name?: string | null;
     assigned_staff: User[];
 }
 
@@ -18,9 +19,16 @@ const statusColors: { [key: string]: string } = {
   Completed: 'bg-green-100 text-green-800',
 };
 
+// v-- IPPO PROPS IPDI IRUKKUM --v
+interface ProjectDetailPageProps {
+    title: string;
+    projectId: string;
+    setActivePage: (page: string) => void;
+}
 
-const ProjectDetailPage: React.FC<{ title: string }> = ({ title }) => {
-    const { projectId } = useParams<{ projectId: string }>();
+const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({ title, projectId, setActivePage }) => {
+    // useParams ku pathila props use panrom
+    // const { projectId } = useParams<{ projectId: string }>();
     const [project, setProject] = useState<ProjectDetail | null>(null);
     const [loading, setLoading] = useState(true);
 
@@ -28,21 +36,39 @@ const ProjectDetailPage: React.FC<{ title: string }> = ({ title }) => {
         if (!projectId) return;
         setLoading(true);
 
-        const { data, error } = await supabase!
-            .from('projects')
-            .select('*, client:profiles!client_id(username), assigned_staff:profiles(id, username)')
-            .eq('id', projectId)
-            .single();
+        // Namma 'assigned_staff' nu oru alias create panni, atha vechi fetch panna try pannom. Athu work aagaathu.
+        // So, namma correct aana 'profiles' table la irunthu join pannanum.
+        // Aana namma last fix panna maathiri, client-side laye join panradhu better.
+        // So ingayum athe logic use panrom.
 
-        if (error) {
-            console.error("Error fetching project details:", error.message);
-        } else {
-            // Supabase doesn't directly filter the nested select, so we do it here
-            const assignedIds = data.assigned_to || [];
-            const staffDetails = (data.assigned_staff as User[]).filter(s => assignedIds.includes(s.id));
-            setProject({ ...data, assigned_staff: staffDetails });
+        try {
+            const { data: projectData, error: projectError } = await supabase!
+                .from('projects')
+                .select('*')
+                .eq('id', projectId)
+                .single();
+            
+            if (projectError) throw projectError;
+
+            const assignedIds = projectData.assigned_to || [];
+            if (assignedIds.length > 0) {
+                const { data: staffData, error: staffError } = await supabase!
+                    .from('profiles')
+                    .select('id, username')
+                    .in('id', assignedIds);
+                
+                if (staffError) throw staffError;
+                
+                setProject({ ...projectData, assigned_staff: staffData });
+            } else {
+                setProject({ ...projectData, assigned_staff: [] });
+            }
+
+        } catch (error) {
+             console.error("Error fetching project details:", (error as Error).message);
+        } finally {
+            setLoading(false);
         }
-        setLoading(false);
     }, [projectId]);
 
     useEffect(() => {
@@ -54,7 +80,8 @@ const ProjectDetailPage: React.FC<{ title: string }> = ({ title }) => {
 
     return (
         <div>
-            <Link to="/projects" className="text-primary hover:underline mb-6 inline-block">&larr; Back to All Projects</Link>
+            {/* Link ku pathila button use panrom */}
+            <button onClick={() => setActivePage('projects')} className="text-primary hover:underline mb-6 inline-block">&larr; Back to All Projects</button>
             
             <div className="bg-white shadow-md rounded-lg p-6">
                 <div className="flex justify-between items-start">
@@ -71,7 +98,7 @@ const ProjectDetailPage: React.FC<{ title: string }> = ({ title }) => {
                 <div className="mt-6 grid grid-cols-1 md:grid-cols-3 gap-6 border-t pt-6">
                     <div>
                         <h3 className="font-semibold text-gray-600">Client</h3>
-                        <p>{project.client?.username || 'No Client'}</p>
+                        <p>{project.client_name || 'No Client'}</p>
                     </div>
                     <div>
                         <h3 className="font-semibold text-gray-600">End Date</h3>
@@ -80,7 +107,7 @@ const ProjectDetailPage: React.FC<{ title: string }> = ({ title }) => {
                     <div>
                         <h3 className="font-semibold text-gray-600">Tags</h3>
                         <div className="flex flex-wrap gap-2 mt-1">
-                            {project.tags?.map(tag => (
+                            {(project.tags || []).map(tag => (
                                 <span key={tag} className="bg-gray-200 text-gray-800 px-2 py-1 text-xs rounded-full">{tag}</span>
                             ))}
                         </div>

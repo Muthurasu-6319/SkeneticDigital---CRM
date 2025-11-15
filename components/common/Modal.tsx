@@ -1,3 +1,4 @@
+// src/components/common/Modal.tsx
 
 import React, { useEffect, useRef } from 'react';
 import { XIcon } from '../icons/Icons';
@@ -21,7 +22,13 @@ const Modal: React.FC<ModalProps> = ({ isOpen, onClose, title, children }) => {
 
     if (isOpen) {
       document.addEventListener('keydown', handleKeyDown);
-      modalRef.current?.focus();
+      // v-- ITHU THAAN FIX --v
+      // Modal open aana, MODHAL THADAVA mattum thaan focus ah set pannanum.
+      // Ovvoru re-render layum set panna koodathu.
+      // But for accessibility, it's better to let the browser handle focus inside the modal.
+      // So, namma intha `focus()` call ah remove panradhe better solution.
+      // modalRef.current?.focus(); 
+      // ^-- INTHA LINE AH COMMENT PANROM ILLANA REMOVE PANROM --^
     }
 
     return () => {

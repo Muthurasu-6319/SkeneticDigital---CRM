@@ -4,14 +4,12 @@ import React, { useState, useEffect } from 'react';
 import Modal from '../common/Modal';
 import { supabase } from '../../supabaseClient';
 import { Project, User } from '../../types';
-import Select from 'react-select';
+// Select component ah remove pannitom, aana ippo thevai illa
+// import Select from 'react-select';
 
-type SelectOption = {
-  value: string;
-  label: string;
+type ProjectFormData = Omit<Project, 'id' | 'created_at' | 'client_id'> & {
+    client_name?: string | null;
 };
-
-type ProjectFormData = Omit<Project, 'id' | 'created_at'>;
 
 interface ProjectModalProps {
   isOpen: boolean;
@@ -25,25 +23,24 @@ const ProjectModal: React.FC<ProjectModalProps> = ({ isOpen, onClose, onSave, pr
   const [name, setName] = useState('');
   const [category, setCategory] = useState('');
   const [tags, setTags] = useState('');
-  const [clientId, setClientId] = useState<string>('');
+  const [clientName, setClientName] = useState('');
   const [endDate, setEndDate] = useState('');
-  const [assignedTo, setAssignedTo] = useState<SelectOption[]>([]);
+  const [assignedTo, setAssignedTo] = useState<string[]>([]); // Ippo UUIDs array ah save panrom
   const [status, setStatus] = useState<Project['status']>('Started');
 
-  const [clients, setClients] = useState<User[]>([]);
-  const [staffOptions, setStaffOptions] = useState<SelectOption[]>([]);
+  // Staff list kku full user object ah save panrom
+  const [staffList, setStaffList] = useState<User[]>([]);
 
   useEffect(() => {
-    const fetchUsers = async () => {
+    const fetchStaff = async () => {
       const { data: allUsers } = await supabase!.from('profiles').select('id, username, role');
       if (allUsers) {
-        setClients(allUsers.filter(u => u.role === 'Client'));
         const staff = allUsers.filter(u => u.role === 'Staff' || u.role === 'Admin');
-        setStaffOptions(staff.map(s => ({ value: s.id, label: s.username })));
+        setStaffList(staff);
       }
     };
     if (isOpen) {
-      fetchUsers();
+      fetchStaff();
     }
   }, [isOpen]);
 
@@ -52,25 +49,17 @@ const ProjectModal: React.FC<ProjectModalProps> = ({ isOpen, onClose, onSave, pr
         setName(projectToEdit.name);
         setCategory(projectToEdit.category || '');
         setTags(projectToEdit.tags?.join(', ') || '');
-        setClientId(projectToEdit.client_id || '');
+        setClientName((projectToEdit as any).client_name || '');
         setEndDate(projectToEdit.end_date || '');
         setStatus(projectToEdit.status);
-        if (projectToEdit.assigned_to && staffOptions.length > 0) {
-            const selectedStaff = staffOptions.filter(opt => projectToEdit.assigned_to!.includes(opt.value));
-            setAssignedTo(selectedStaff);
-        } else {
-            setAssignedTo([]);
-        }
+        setAssignedTo(projectToEdit.assigned_to || []); // Assign pannavanga IDs ah set panrom
     } else {
-        setName('');
-        setCategory('');
-        setTags('');
-        setClientId('');
-        setEndDate('');
-        setAssignedTo([]);
-        setStatus('Started');
+        // Form ah reset panrom
+        setName(''); setCategory(''); setTags('');
+        setClientName(''); setEndDate('');
+        setAssignedTo([]); setStatus('Started');
     }
-  }, [projectToEdit, isOpen, staffOptions]);
+  }, [projectToEdit, isOpen, staffList]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -78,19 +67,32 @@ const ProjectModal: React.FC<ProjectModalProps> = ({ isOpen, onClose, onSave, pr
       name,
       category,
       tags: tags.split(',').map(tag => tag.trim()).filter(Boolean),
-      
-      // THIS IS THE FIX:
-      // If clientId is an empty string, send 'null' to the database.
-      // Otherwise, send the selected clientId.
-      client_id: clientId === '' ? null : clientId,
-      
+      client_name: clientName.trim() === '' ? null : clientName.trim(),
       end_date: endDate || null,
-      assigned_to: assignedTo.map(opt => opt.value),
+      assigned_to: assignedTo,
       status,
-      created_by: '', 
+      created_by: '',
     };
     onSave(projectData);
   };
+
+  // v-- PUDHU CHECKBOX LOGIC --v
+  const handleAssigneeChange = (profileId: string) => {
+    setAssignedTo(prev => 
+        prev.includes(profileId) 
+            ? prev.filter(id => id !== profileId) 
+            : [...prev, profileId]
+    );
+  };
+
+  const handleSelectAll = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.checked) {
+        setAssignedTo(staffList.map(staff => staff.id));
+    } else {
+        setAssignedTo([]);
+    }
+  };
+  // ^-- CHECKBOX LOGIC MUDINJATHU --^
   
   return (
     <Modal isOpen={isOpen} onClose={onClose} title={projectToEdit ? "Edit Project" : "Create New Project"}>
@@ -98,22 +100,43 @@ const ProjectModal: React.FC<ProjectModalProps> = ({ isOpen, onClose, onSave, pr
         <InputField label="Project Name" value={name} onChange={e => setName(e.target.value)} required />
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <InputField label="Category" value={category} onChange={e => setCategory(e.target.value)} />
-            <InputField label="Tags (comma-separated)" value={tags} onChange={e => setTags(e.target.value)} />
+            <InputField label="Tags (comma-separated)" value={tags} onChange={e => setTags(e.target.value)} placeholder="e.g., html, css, react" />
         </div>
-        <SelectField label="Client" value={clientId} onChange={e => setClientId(e.target.value)} options={clients} defaultOption="No Client" />
+        <InputField label="Client Name" value={clientName} onChange={e => setClientName(e.target.value)} />
         <InputField label="End Date" type="date" value={endDate} onChange={e => setEndDate(e.target.value)} />
         
+        {/* v-- PUDHU CHECKBOX UI INGA IRUKKU --v */}
         <div>
-            <label className="block text-sm font-medium text-gray-700">Assigned To</label>
-            <Select
-                isMulti
-                options={staffOptions}
-                value={assignedTo}
-                onChange={(selectedOptions) => setAssignedTo(selectedOptions as SelectOption[])}
-                className="mt-1"
-                classNamePrefix="react-select"
-            />
+            <label className="block text-sm font-medium text-gray-700 mb-2">Assigned To</label>
+            <div className="p-2 border rounded-md max-h-48 overflow-y-auto bg-gray-50">
+                <div className="flex items-center p-2 border-b sticky top-0 bg-gray-50">
+                    <input 
+                        type="checkbox" 
+                        id="select-all-staff" 
+                        onChange={handleSelectAll} 
+                        checked={staffList.length > 0 && assignedTo.length === staffList.length}
+                        className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
+                    />
+                    <label htmlFor="select-all-staff" className="ml-3 block text-sm font-medium text-gray-700">Select All Staff</label>
+                </div>
+                <div className="pt-2">
+                    {staffList.map(staff => (
+                        <div key={staff.id} className="flex items-center p-2">
+                            <input 
+                                type="checkbox" 
+                                id={`staff-assign-${staff.id}`} 
+                                value={staff.id}
+                                checked={assignedTo.includes(staff.id)}
+                                onChange={() => handleAssigneeChange(staff.id)}
+                                className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
+                            />
+                            <label htmlFor={`staff-assign-${staff.id}`} className="ml-3 block text-sm text-gray-700">{staff.username}</label>
+                        </div>
+                    ))}
+                </div>
+            </div>
         </div>
+        {/* ^-- CHECKBOX UI MUDINJATHU --^ */}
 
         <SelectField
           label="Status"
@@ -133,7 +156,6 @@ const ProjectModal: React.FC<ProjectModalProps> = ({ isOpen, onClose, onSave, pr
   );
 };
 
-
 // Helper components
 const InputField: React.FC<any> = ({ label, ...props }) => (
     <div>
@@ -141,15 +163,11 @@ const InputField: React.FC<any> = ({ label, ...props }) => (
       <input {...props} className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-primary focus:border-primary sm:text-sm"/>
     </div>
 );
-const SelectField: React.FC<any> = ({ label, options, defaultOption, ...props }) => (
+const SelectField: React.FC<any> = ({ label, options, ...props }) => (
     <div>
         <label className="block text-sm font-medium text-gray-700">{label}</label>
         <select {...props} className="mt-1 block w-full px-3 py-2 border border-gray-300 bg-white rounded-md shadow-sm focus:outline-none focus:ring-primary focus:border-primary sm:text-sm">
-            {defaultOption && <option value="">{defaultOption}</option>}
-            {Array.isArray(options) && options[0]?.username ? 
-                options.map(opt => <option key={opt.id} value={opt.id}>{opt.username}</option>) :
-                options.map((opt: string) => <option key={opt} value={opt}>{opt}</option>)
-            }
+            {options.map((opt: string) => <option key={opt} value={opt}>{opt}</option>)}
         </select>
     </div>
 );

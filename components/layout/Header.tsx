@@ -3,11 +3,12 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase } from '../../supabaseClient';
 import { 
-    MenuIcon, PlusIcon, ClockIcon, UserCircleIcon, BellIcon, 
+    MenuIcon, ClockIcon, UserCircleIcon, BellIcon, 
     CalculatorIcon, LogoutIcon, PlayIcon, PauseIcon
 } from '../icons/Icons';
 import { usePermissions } from '../auth/PermissionsContext';
-import { Notification } from '../../types'; // Make sure you've added this to your types.ts file
+import { Notification } from '../../types';
+import CalculatorModal from '../common/CalculatorModal'; // Calculator ah import panrom
 
 interface HeaderProps {
   onToggleSidebar: () => void;
@@ -21,11 +22,14 @@ const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
   const [entryId, setEntryId] = useState<number | null>(null);
   const [breakId, setBreakId] = useState<number | null>(null);
   
-  // --- STATE FOR NOTIFICATIONS ---
+  // --- STATE FOR NOTIFICATIONS & POPUPS ---
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [isNotificationOpen, setNotificationOpen] = useState(false);
+  const [isCalculatorOpen, setCalculatorOpen] = useState(false);
+  const [isProfileOpen, setProfileOpen] = useState(false);
+  
   const notificationRef = useRef<HTMLDivElement>(null);
-
+  const profileRef = useRef<HTMLDivElement>(null);
 
   // --- ATTENDANCE LOGIC ---
   const checkInitialStatus = useCallback(async () => {
@@ -101,7 +105,7 @@ const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
     }
   };
   
-  // --- NOTIFICATION LOGIC ---
+  // --- NOTIFICATION & POPOVER LOGIC ---
   const fetchNotifications = useCallback(async () => {
     if (!currentProfile) return;
     const { data } = await supabase!.from('notifications').select('*').eq('recipient_profile_id', currentProfile.id).order('created_at', { ascending: false }).limit(10);
@@ -109,13 +113,14 @@ const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
   }, [currentProfile]);
   
   useEffect(() => {
-    fetchNotifications();
-    if (!currentProfile) return;
-    const channel = supabase!.channel(`notifications_for_${currentProfile.id}`)
-        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `recipient_profile_id=eq.${currentProfile.id}`}, (payload) => {
-            setNotifications(prev => [payload.new as Notification, ...prev]);
-        }).subscribe();
-    return () => { supabase!.removeChannel(channel); };
+    if (currentProfile) {
+        fetchNotifications();
+        const channel = supabase!.channel(`notifications_for_${currentProfile.id}`)
+            .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `recipient_profile_id=eq.${currentProfile.id}`}, (payload) => {
+                setNotifications(prev => [payload.new as Notification, ...prev]);
+            }).subscribe();
+        return () => { supabase!.removeChannel(channel); };
+    }
   }, [currentProfile, fetchNotifications]);
 
   useEffect(() => {
@@ -123,12 +128,16 @@ const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
       if (notificationRef.current && !notificationRef.current.contains(event.target as Node)) {
         setNotificationOpen(false);
       }
+      if (profileRef.current && !profileRef.current.contains(event.target as Node)) {
+        setProfileOpen(false);
+      }
     };
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
   const handleNotificationClick = async () => {
+    setProfileOpen(false); // Close other popup
     setNotificationOpen(prev => !prev);
     if (!isNotificationOpen && notifications.some(n => !n.is_read)) {
         const { error } = await supabase!.from('notifications').update({ is_read: true }).eq('recipient_profile_id', currentProfile!.id).eq('is_read', false);
@@ -139,67 +148,89 @@ const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
   };
   
   const unreadCount = notifications.filter(n => !n.is_read).length;
-  
   const handleLogout = async () => { await supabase!.auth.signOut(); };
 
   return (
-    <header className="bg-header-bg shadow-sm z-20 relative">
-      <div className="container mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16">
-          <div className="flex items-center">
-            <button onClick={onToggleSidebar} className="p-2 text-gray-500 rounded-md focus:outline-none focus:ring-2 focus:ring-inset focus:ring-primary"><MenuIcon className="h-6 w-6" /></button>
-            <h1 className="ml-4 text-xl font-semibold text-text-primary hidden sm:block">CRM Pro</h1>
-          </div>
-          <div className="flex items-center space-x-2 sm:space-x-4">
-            <button className="hidden sm:inline-flex items-center bg-primary text-white px-3 py-2 rounded-md text-sm font-medium hover:bg-primary-dark transition-colors">
-              <PlusIcon className="h-5 w-5 mr-2" /> Quick Action
-            </button>
-            
-            {status !== 'Checked Out' && (
-              <button onClick={handleFinalCheckOut} className="hidden sm:inline-flex items-center bg-red-500 text-white px-3 py-2 rounded-md text-sm font-medium hover:bg-red-600">
-                <LogoutIcon className="h-5 w-5 mr-2"/> Check Out
-              </button>
-            )}
-            
-            {renderClockButton()}
-
-            <HeaderIconButton aria-label="Calculator"><CalculatorIcon className="h-6 w-6" /></HeaderIconButton>
-
-            {/* --- CLICKABLE NOTIFICATION BELL & DROPDOWN --- */}
-            <div className="relative" ref={notificationRef}>
-              <HeaderIconButton aria-label="Notifications" onClick={handleNotificationClick}>
-                  <BellIcon className="h-6 w-6" />
-                  {unreadCount > 0 && (
-                      <span className="absolute top-0 right-0 inline-flex items-center justify-center px-2 py-1 text-xs font-bold leading-none text-red-100 transform translate-x-1/2 -translate-y-1/2 bg-red-600 rounded-full">
-                        {unreadCount}
-                      </span>
-                  )}
-              </HeaderIconButton>
-              {isNotificationOpen && (
-                  <div className="absolute right-0 mt-2 w-80 bg-white rounded-md shadow-lg overflow-hidden z-30">
-                      <div className="py-2 px-4 font-bold border-b text-text-primary">Notifications</div>
-                      <ul className="divide-y max-h-96 overflow-y-auto">
-                          {notifications.length === 0 ? (
-                              <li className="p-4 text-center text-sm text-gray-500">No notifications yet.</li>
-                          ) : (
-                              notifications.map(n => (
-                                  <li key={n.id} className={`p-4 hover:bg-gray-50 ${!n.is_read ? 'bg-indigo-50' : ''}`}>
-                                      <p className="text-sm text-gray-700">{n.message}</p>
-                                      <p className="text-xs text-gray-400 mt-1">{new Date(n.created_at).toLocaleString()}</p>
-                                  </li>
-                              ))
-                          )}
-                      </ul>
-                  </div>
-              )}
+    <>
+      <header className="bg-header-bg shadow-sm z-20 relative">
+        <div className="container mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex items-center justify-between h-16">
+            <div className="flex items-center">
+              <button onClick={onToggleSidebar} className="p-2 text-gray-500 rounded-md focus:outline-none focus:ring-2 focus:ring-inset focus:ring-primary"><MenuIcon className="h-6 w-6" /></button>
+              <h1 className="ml-4 text-xl font-semibold text-text-primary hidden sm:block">CRM Pro</h1>
             </div>
+            <div className="flex items-center space-x-2 sm:space-x-4">
+              
+              {/* "Quick Action" button has been removed. */}
+              
+              {status !== 'Checked Out' && (
+                <button onClick={handleFinalCheckOut} className="hidden sm:inline-flex items-center bg-red-500 text-white px-3 py-2 rounded-md text-sm font-medium hover:bg-red-600">
+                  <LogoutIcon className="h-5 w-5 mr-2"/> Check Out
+                </button>
+              )}
+              
+              {renderClockButton()}
 
-            <HeaderIconButton aria-label="User Profile"><UserCircleIcon className="h-6 w-6" /></HeaderIconButton>
-            <HeaderIconButton aria-label="Logout" onClick={handleLogout}><LogoutIcon className="h-6 w-6" /></HeaderIconButton>
+              {/* Calculator icon ippo modal ah open pannum */}
+              <HeaderIconButton aria-label="Calculator" onClick={() => setCalculatorOpen(true)}>
+                <CalculatorIcon className="h-6 w-6" />
+              </HeaderIconButton>
+
+              <div className="relative" ref={notificationRef}>
+                <HeaderIconButton aria-label="Notifications" onClick={handleNotificationClick}>
+                    <BellIcon className="h-6 w-6" />
+                    {unreadCount > 0 && (
+                        <span className="absolute top-0 right-0 inline-flex items-center justify-center px-2 py-1 text-xs font-bold leading-none text-red-100 transform translate-x-1/2 -translate-y-1/2 bg-red-600 rounded-full">
+                          {unreadCount}
+                        </span>
+                    )}
+                </HeaderIconButton>
+                {isNotificationOpen && (
+                    <div className="absolute right-0 mt-2 w-80 bg-white rounded-md shadow-lg overflow-hidden z-30">
+                        <div className="py-2 px-4 font-bold border-b text-text-primary">Notifications</div>
+                        <ul className="divide-y max-h-96 overflow-y-auto">
+                            {notifications.length === 0 ? (
+                                <li className="p-4 text-center text-sm text-gray-500">No notifications yet.</li>
+                            ) : (
+                                notifications.map(n => (
+                                    <li key={n.id} className={`p-4 hover:bg-gray-50 ${!n.is_read ? 'bg-indigo-50' : ''}`}>
+                                        <p className="text-sm text-gray-700">{n.message}</p>
+                                        <p className="text-xs text-gray-400 mt-1">{new Date(n.created_at).toLocaleString()}</p>
+                                    </li>
+                                ))
+                            )}
+                        </ul>
+                    </div>
+                )}
+              </div>
+
+              {/* Profile icon ippo pop-up ah open pannum */}
+              <div className="relative" ref={profileRef}>
+                <HeaderIconButton aria-label="User Profile" onClick={() => { setNotificationOpen(false); setProfileOpen(prev => !prev); }}>
+                  <UserCircleIcon className="h-6 w-6" />
+                </HeaderIconButton>
+                {isProfileOpen && currentProfile && (
+                  <div className="absolute right-0 mt-2 w-64 bg-white rounded-md shadow-lg overflow-hidden z-30">
+                      <div className="p-4 border-b">
+                          <p className="font-bold text-text-primary">{currentProfile.username}</p>
+                          <p className="text-sm text-text-secondary">{currentProfile.email}</p>
+                      </div>
+                      <div className="p-4 text-sm text-text-secondary">
+                          Role: <span className="font-semibold text-text-primary">{currentProfile.role}</span>
+                      </div>
+                  </div>
+                )}
+              </div>
+
+              <HeaderIconButton aria-label="Logout" onClick={handleLogout}><LogoutIcon className="h-6 w-6" /></HeaderIconButton>
+            </div>
           </div>
         </div>
-      </div>
-    </header>
+      </header>
+
+      {/* Calculator Modal ah inga render panrom */}
+      <CalculatorModal isOpen={isCalculatorOpen} onClose={() => setCalculatorOpen(false)} />
+    </>
   );
 };
 
